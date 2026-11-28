@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101d31">
+<meta name="application-name" content="PSX Scanner PRO V3">
+<link rel="manifest" href="./manifest-v3.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
+<link rel="apple-touch-icon" href="./icon-192.png">
+<title>Install PSX Scanner PRO V3</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;font:16px system-ui,Arial,sans-serif;background:#0b1220;color:#f1f5f9;padding:20px}main{max-width:450px;width:100%;border-radius:22px;border:1px solid #2d4461;background:#17263e;padding:28px;box-shadow:0 12px 50px #0005;text-align:center}img{width:96px;height:96px;border-radius:20px}h1{font-size:24px;margin:16px 0 7px}p{line-height:1.6;color:#bed0e6}button,.action{display:block;border:0;text-align:center;border-radius:11px;padding:15px;background:#0284c7;color:white;font-size:16px;font-weight:700;width:100%;margin:14px 0;text-decoration:none;cursor:pointer}.action{background:#254969}.hint{font-size:14px;background:#0b192d;padding:14px;border-radius:12px;text-align:left}.small{font-size:12px;color:#a6bbd1}b{color:white}
+</style>
+</head>
+<body>
+<main>
+<img src="./icon-192.png" alt="PSX Scanner app icon">
+<h1>PSX Scanner PRO V3</h1>
+<p>Install your private-data PSX market scanner as a standalone app on Android.</p>
+<button id="install" type="button">Install PSX Scanner App</button>
+<div id="help" class="hint">Open this page in <b>Google Chrome</b>, then tap <b>⋮ &gt; Add to Home screen &gt; Install</b> (or <b>Install app</b>).</div>
+<a class="action" href="./">Open Scanner</a>
+<p class="small">Existing trading features, private GitHub sync, and the market data remain unchanged. Use your personal Chrome profile for saved login settings.</p>
+</main>
+<script>
+'use strict';
+let deferredPrompt=null;
+window.addEventListener('beforeinstallprompt',event=>{
+ event.preventDefault(); deferredPrompt=event;
+ document.getElementById('help').textContent='Ready to install. Tap the blue Install button.';
+});
+document.getElementById('install').addEventListener('click',async()=>{
+ if(deferredPrompt){
+  const prompt=deferredPrompt;deferredPrompt=null;
+  prompt.prompt();
+  try{await prompt.userChoice}catch{}
+ }else{
+  document.getElementById('help').innerHTML='In <b>Google Chrome</b>, tap <b>⋮ (top right)</b>, then <b>Add to Home screen</b> and <b>Install</b>. If it says <b>Create shortcut</b>, refresh this page and wait for install availability.';
+ }
+});
+window.addEventListener('appinstalled',()=>{document.getElementById('help').textContent='Installed. Open PSX Scanner PRO V3 from your phone Home Screen.'});
+if('serviceWorker' in navigator&&location.protocol==='https:')window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js',{scope:'./'}).catch(err=>{document.getElementById('help').textContent='Install support could not start: '+(err.message||String(err))}));
+</script>
+</body>
+</html>
