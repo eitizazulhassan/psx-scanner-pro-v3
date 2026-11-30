@@ -21,16 +21,16 @@
 <div class="panel flex"><button onclick="showTab('market')">Whole Market</button><button onclick="showTab('single')">Single Stock</button></div><div class="panel"><div class="notice"><b>Important:</b> PRO release: Daily OHLCV scanner, not a live exchange feed. Top 10 means qualified opportunities among available historical data only, not all PSX stocks if the API fails. Intraday tab is a watchlist only; confirm live candles and volume with your broker before trading. No guaranteed upper caps or profits.</div><div class="toolbar"><select id="mode" onchange="draw()"><option value="SWING">Swing (3–10 days)</option></select><input id="search" placeholder="Search symbol (e.g. NML)" oninput="resetPage()"><button onclick="exportCSV()">Export CSV</button></div></div>
 <section class="panel"><strong>My Watchlist (PRO)</strong><p class="muted small">Saved on this browser only. Enter any PSX ticker, e.g. NML. Analyze using Single Stock.</p><div id="watchlistBar"><input id="watchInput" placeholder="Add ticker, e.g. NML" maxlength="20"><button onclick="addWatch()">Add</button><button onclick="exportWatch()">Export watchlist</button></div><div id="watchTags"></div></section>
 <section id="psxPriceWatch" class="panel">
-<h3>PSX Price Watch + TradingView</h3>
-<p class="muted small">Daily Close stays separate from intraday quotes. Free TradingView PSX data can be delayed 15 minutes. This chart is not a guaranteed real-time feed.</p>
+<h3>PSX Price Watch + Daily Candle Chart</h3>
+<p class="muted small">Built-in chart uses daily historical prices saved in your encrypted scanner. Recent quote snapshots are separate and must have verified timestamps. Not a live intraday chart.</p>
 <div class="pwbar"><input id="pwInput" value="SPWL" placeholder="Symbol e.g. SPWL" maxlength="20" aria-label="PSX symbol">
 <button onclick="pwSetSymbol(document.getElementById('pwInput').value)">Show Chart</button>
 <select id="pwInterval" onchange="pwSetInterval()" aria-label="Quote check interval"><option value="1">Check 1 min</option><option value="3">Check 3 min</option><option value="5" selected>Check 5 min</option></select></div>
-<div class="pwout"><small class="muted">Encrypted API quote (if configured)</small><div id="pwPrice">—</div><p id="pwTimestamp" class="small">Awaiting quote source.</p><p id="pwStatus" class="muted small" role="status">Checking encrypted quote publisher...</p></div>
+<div class="pwout"><small class="muted">Verified recent quote (not guaranteed live)</small><div id="pwPrice">—</div><p id="pwTimestamp" class="small">Awaiting quote source.</p><p id="pwStatus" class="muted small" role="status">Checking encrypted quote publisher...</p></div>
 <div class="pwbar"><button onclick="pwPoll(true)">Refresh Quote Now</button>
-<a id="pwTV" href="https://www.tradingview.com/symbols/PSX-SPWL/" target="_blank" rel="noopener">TradingView chart</a>
+<a id="pwTV" href="https://www.tradingview.com/symbols/PSX-SPWL/" target="_blank" rel="noopener">Full TradingView (external)</a>
 <a id="pwPSX" href="https://dps.psx.com.pk/company/SPWL" target="_blank" rel="noopener">Official PSX stock page</a></div>
-<div id="pwChart" aria-label="TradingView PSX stock chart"><p class="muted">Loading external TradingView chart...</p></div>
+<div class="pwbar"><label class="small" for="pwCandlesCount">Daily chart period</label><select id="pwCandlesCount" onchange="pwDrawCandleChart()"><option value="20">20 sessions</option><option value="60" selected>60 sessions</option><option value="120">120 sessions</option></select></div><div id="pwChart" aria-label="Daily PSX candlestick chart"><canvas id="pwCanvas" style="width:100%;height:100%;display:block" aria-label="Historical daily candlestick chart"></canvas></div><p id="pwChartNote" class="small muted">Historical candles, not minute-by-minute prices.</p>
 <p class="small muted">Auto checking requires this page open and active. Checking every 1 minute cannot make a 5-minute publisher or an upstream delayed quote live. Stale/unverified quotes never replace swing-analysis closes.</p>
 </section><section id="market" class="panel"><div class="notice" style="margin-bottom:14px;border-left-color:#34d399" id="bulkSourcePanel">
 <strong>SECURE AUTO DATA • one-time unlock, no daily JSON selection</strong>
@@ -533,16 +533,69 @@ function pwAge(q){
  if(elapsed > 900000)return {fresh:false,label:'STALE ('+Math.floor(elapsed/60000)+' minutes old)'};
  return {fresh:true,label:'Recent quote ('+Math.max(0,Math.floor(elapsed/60000))+' minutes old; not guaranteed real-time)'};
 }
-function pwPrice(s){const q=pwQuote(s);return q&&Number(q.price)>0?'Rs '+Number(q.price).toFixed(2)+(pwAge(q).fresh?'':' • STALE'):'—'}
+function pwPrice(s){const q=pwQuote(s);return q&&Number(q.price)>0&&pwAge(q).fresh?'Rs '+Number(q.price).toFixed(2):'— (no fresh quote)'}
 function pwRender(){
  const val=document.getElementById('pwPrice'),time=document.getElementById('pwTimestamp');
  if(!val||!time)return;
  const q=pwQuote(pwSymbol);
- if(!q||!(Number(q.price)>0)){val.textContent='—';time.textContent='No verified quote for '+pwSymbol+' • check chart or broker';return}
- const a=pwAge(q);val.textContent='Rs '+Number(q.price).toFixed(2);val.style.color=a.fresh?'#4ade80':'#fbbf24';
- const t=Number(q.timestamp_ms||pwPayload?.as_of_ms||0);
- const when=t?new Date(t).toLocaleString('en-PK',{timeZone:'Asia/Karachi',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}):'Unknown';
- time.textContent=pwSymbol+' • '+a.label+' • quote '+when+' PKT • '+(q.market_state||'market state unknown');
+ if(!q||!(Number(q.price)>0)){val.textContent='—';val.style.color='#fbbf24';time.textContent='No verified current quote for '+pwSymbol+'. Check official PSX or your broker.';return}
+ const a=pwAge(q),stamp=Number(q.timestamp_ms||pwPayload?.as_of_ms||0);
+ const when=stamp?new Date(stamp).toLocaleString('en-PK',{timeZone:'Asia/Karachi',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}):'unknown';
+ if(!a.fresh){
+   val.textContent='— (STALE)';val.style.color='#fbbf24';
+   time.textContent='Last old quote: Rs '+Number(q.price).toFixed(2)+' • '+when+' PKT. NOT a current price. See official PSX / broker.';
+ } else {
+   val.textContent='Rs '+Number(q.price).toFixed(2);val.style.color='#4ade80';
+   time.textContent=pwSymbol+' • '+a.label+' • quote '+when+' PKT • '+(q.market_state||'market state unverified');
+ }
+}
+function pwDailyCandles(symbol){
+ const c=bulkData?.stocks?.[symbol]?.candles;
+ if(!Array.isArray(c))return [];
+ return c.filter(v=>v && Number(v.low)>0 && Number(v.high)>=Number(v.low) && Number(v.open)>0 && Number(v.close)>0 && v.date)
+  .sort((a,b)=>String(a.date).localeCompare(String(b.date)));
+}
+function pwDrawCandleChart(){
+ const canvas=document.getElementById('pwCanvas'),note=document.getElementById('pwChartNote');
+ if(!canvas||!note)return;
+ const ctx=canvas.getContext('2d');if(!ctx)return;
+ const width=Math.max(260,canvas.clientWidth||320),height=Math.max(200,canvas.clientHeight||340);
+ const dpr=Math.min(2,window.devicePixelRatio||1);
+ canvas.width=Math.round(width*dpr);canvas.height=Math.round(height*dpr);
+ ctx.setTransform(dpr,0,0,dpr,0,0);
+ ctx.fillStyle='#10253a';ctx.fillRect(0,0,width,height);
+ const history=pwDailyCandles(pwSymbol),limit=Number(document.getElementById('pwCandlesCount')?.value||60);
+ const bars=history.slice(-limit);
+ if(bars.length<5){
+   ctx.fillStyle='#cbd5e1';ctx.font='14px Arial';ctx.fillText('Unlock daily market data to see historical chart',12,height/2);
+   note.textContent='Historical data not loaded for '+pwSymbol+'. Unlock / Refresh market data first.';
+   return;
+ }
+ const left=11,right=64,top=20,bottom=38,volumeH=47;
+ const plotW=width-left-right,plotH=height-top-bottom-volumeH;
+ const high=Math.max(...bars.map(v=>Number(v.high))),low=Math.min(...bars.map(v=>Number(v.low)));
+ const margin=Math.max((high-low)*.06,high*.004),max=high+margin,min=Math.max(.0001,low-margin);
+ const y=p=>top+(max-p)/(max-min)*plotH;
+ ctx.font='11px Arial';ctx.textAlign='left';
+ for(let i=0;i<=4;i++){
+  const px=min+(max-min)*(4-i)/4,py=y(px);
+  ctx.strokeStyle='#2c475c';ctx.lineWidth=.65;ctx.beginPath();ctx.moveTo(left,py);ctx.lineTo(width-right+8,py);ctx.stroke();
+  ctx.fillStyle='#bdcbd7';ctx.fillText(px.toFixed(px<20?2:1),width-right+11,py+4);
+ }
+ const step=plotW/bars.length,bodyW=Math.max(1.1,Math.min(11,step*.68));
+ const vmax=Math.max(1,...bars.map(v=>Number(v.volume)||0));
+ bars.forEach((bar,i)=>{
+  const x=left+(i+.5)*step,up=Number(bar.close)>=Number(bar.open),color=up?'#4ade80':'#fb7185';
+  const yy1=y(Number(bar.open)),yy2=y(Number(bar.close)),hi=y(Number(bar.high)),lo=y(Number(bar.low));
+  ctx.strokeStyle=color;ctx.lineWidth=Math.max(1,Math.min(2,step*.13));ctx.beginPath();ctx.moveTo(x,hi);ctx.lineTo(x,lo);ctx.stroke();
+  ctx.fillStyle=color;ctx.fillRect(x-bodyW/2,Math.min(yy1,yy2),bodyW,Math.max(1.4,Math.abs(yy1-yy2)));
+  let vh=(Number(bar.volume)||0)/vmax*(volumeH-9);
+  ctx.fillStyle=up?'rgba(74,222,128,.4)':'rgba(251,113,133,.4)';ctx.fillRect(x-bodyW/2,top+plotH+volumeH-vh,bodyW,vh);
+ });
+ ctx.fillStyle='#b9cbdc';ctx.font='11px Arial';ctx.textAlign='left';ctx.fillText(bars[0].date.slice(5),left,height-10);
+ ctx.textAlign='right';ctx.fillText(bars[bars.length-1].date.slice(5),width-right,height-10);
+ ctx.font='bold 12px Arial';ctx.textAlign='left';ctx.fillStyle='#7dd3fc';ctx.fillText(pwSymbol+' • Daily OHLCV',left+4,13);
+ note.textContent=pwSymbol+': '+bars.length+' daily candles ('+bars[0].date+' to '+bars[bars.length-1].date+'). Last historical close Rs '+Number(bars[bars.length-1].close).toFixed(2)+'. Not an intraday/live chart.';
 }
 function pwSetSymbol(raw,scroll=false){
  const sym=String(raw||'').trim().toUpperCase();
@@ -550,12 +603,7 @@ function pwSetSymbol(raw,scroll=false){
  pwSymbol=sym;document.getElementById('pwInput').value=sym;
  document.getElementById('pwTV').href='https://www.tradingview.com/symbols/PSX-'+encodeURIComponent(sym)+'/';
  document.getElementById('pwPSX').href='https://dps.psx.com.pk/company/'+encodeURIComponent(sym);
- const holder=document.getElementById('pwChart');holder.replaceChildren();
- const wrapper=document.createElement('div');wrapper.className='tradingview-widget-container';wrapper.style.cssText='height:100%;width:100%';
- const inner=document.createElement('div');inner.className='tradingview-widget-container__widget';inner.style.cssText='height:100%;width:100%';wrapper.append(inner);
- const script=document.createElement('script');script.src='https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js';script.async=true;script.type='text/javascript';
- script.textContent=JSON.stringify({autosize:true,symbol:'PSX:'+sym,interval:'5',timezone:'Asia/Karachi',theme:'dark',style:'1',locale:'en',allow_symbol_change:true,hide_side_toolbar:true,backgroundColor:'#10253a'});
- wrapper.append(script);holder.append(wrapper);pwRender();
+ pwRender();pwDrawCandleChart();
  if(scroll)document.getElementById('psxPriceWatch').scrollIntoView({behavior:'smooth',block:'start'});
 }
 function pwSetInterval(){
@@ -585,7 +633,7 @@ async function pwPoll(force=false){
   pwPayload=data;
   const count=Object.keys(data.prices).length;
   pwInfo('Encrypted quote feed loaded: '+count+' symbols • Publisher '+(data.generated_at||'unknown time')+'. Individual timestamps determine freshness.');
-  pwRender();if(Array.isArray(items)&&items.length)draw();
+  pwRender();pwDrawCandleChart();if(Array.isArray(items)&&items.length)draw();
  }catch(error){pwInfo('Quote feed unavailable: '+(error?.message||String(error))+'. Swing scan continues to work; verify broker prices.',true)}
  finally{pwBusy=false}
 }
@@ -614,6 +662,8 @@ window.addEventListener('DOMContentLoaded',()=>{
  setInterval(()=>pwPoll(),10000);
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)pwPoll(true)});
  setTimeout(()=>pwPoll(true),1500);
+ setTimeout(()=>pwDrawCandleChart(),2500);
+ window.addEventListener('resize',()=>pwDrawCandleChart());
 });
 
 </script>
