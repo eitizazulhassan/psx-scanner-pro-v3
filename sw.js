@@ -1,4 +1,4 @@
-const CACHE = 'psx-v101-shell-2';
+const CACHE = 'psx-v101-shell-3';
 const SHELL = ['./index.html', './manifest.webmanifest', './manifest-v3.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', event => {

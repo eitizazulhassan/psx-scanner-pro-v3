@@ -53,7 +53,7 @@ test('paired authenticated same-session closes are required before displaying le
  const run = scanner();
  run(`const today=auditToday();
  const result={symbol:'TEST',date:today,close:20,bestPlan:{stop:19}};
- bulkData={as_of:today,revision:'current'};
+ bulkData={as_of:today,revision:'current',source:'pyPSX Paper API'};
  auditQuotePayload={revision:'old',session_date:today,prices:{TEST:{
   source:'Official PSX Historical Daily Table',kind:'EOD_CLOSE',session_date:today,price:20
  }}};`);
@@ -72,4 +72,28 @@ test('model produces positive stops and executable cent-rounded levels at minimu
   .every(p=>p.stop>0&&p.stop<p.lo&&p.lo<=p.hi&&p.hi<p.t1&&p.t1<p.t2&&p.t2<p.t3&&
      (p.t1-p.hi)/(p.hi-p.stop)>=1.5-1e-9&&
      [p.stop,p.lo,p.hi,p.t1,p.t2,p.t3].every(n=>Math.abs(n*100-Math.round(n*100))<1e-8))`), true);
+});
+
+test('conditional levels require fresh authenticated pyPSX history and existing entry gates', () => {
+ const run = scanner();
+ run(`const day=auditExpectedDate();
+ const result={symbol:'TEST',date:day,close:20,bestPlan:{stop:19}};
+ bulkData={as_of:day,revision:'primary',source:'pyPSX Paper API',stocks:{TEST:{status:'available'}}};`);
+ assert.equal(run('auditConditionalPlan(result)'), null);
+ assert.equal(run('bulkAuthenticated=true; auditConditionalPlan(result).stop'), 19);
+ assert.equal(run('auditVettedPlan(result)'), null);
+ assert.equal(run('auditConditionalPlan({...result,bestPlan:null})'), null);
+ assert.equal(run("bulkData.stocks.TEST.status='stale'; auditConditionalPlan(result)"), null);
+ assert.equal(run("bulkData.stocks.TEST.status='available'; auditQuotePayload={revision:'primary',session_date:day,prices:{TEST:{kind:'EOD_CLOSE',source:'Official PSX Historical Daily Table',session_date:day,price:21}}}; auditConditionalPlan(result)"), null);
+});
+
+test('delayed prices require a recent same-session timestamp and explicit pyPSX provenance', () => {
+ const run = scanner();
+ run(`const now=Date.parse('2026-11-30T19:05:00Z');
+ const quote={price:20,timestamp_ms:now-60_000,source:'pyPSX Paper API',kind:'PAPER_QUOTE'};`);
+ assert.equal(run('validCurrentQuote(quote,now)'), true);
+ for(const stamp of ['undefined','now+1','now-600_000','now-900_001','now/1000','now-0.5']){
+  assert.equal(run(`validCurrentQuote({...quote,timestamp_ms:${stamp}},now)`), false, stamp);
+ }
+ assert.equal(run("validCurrentQuote({...quote,source:'unknown'},now)"), false);
 });
