@@ -164,12 +164,12 @@ drawWatch();
 function update(){el('progress').value=total?done/total*100:0;el('progressText').textContent=`Scanning ${done}/${total} • ${clockText()} • ETA ${done?Math.ceil((Date.now()-started)/60000*(total-done)/done):"—"} min`;draw()}
 function cancelScan(){cancel=true;for(const c of controllers)c.abort()}
 function exportCSV(){
- const data=[['Symbol','Signal','Score','Historical Close','Volume Ratio','RSI','SMA20','SMA50','Support','Resistance','Entry Low','Entry High','Target1','Target2','Stop','Data Date','Stale','Trade Readiness','Trade Score','Entry Quality','Qualified Entry','No Entry Reason','1 session %','3 sessions %','4 sessions %','5 sessions %','10 sessions %','20 sessions %','Recent rally caution','EOD check','EOD check reason']];
+ const data=[['Symbol','Signal','Score','Historical Close','Volume Ratio','RSI','SMA20','SMA50','Support','Resistance','Entry Low','Entry High','Target1','Target2','Stop','Data Date','Stale','Trade Readiness','Trade Score','Entry Quality','Qualified Entry','No Entry Reason','1 session %','3 sessions %','4 sessions %','5 sessions %','10 sessions %','20 sessions %','Recent rally caution','EOD check','EOD check reason','Target3','Reward / Risk (Target1)','Latest Volume','Average Volume']];
  for(const x of items){
   const a=auditStatus(x),bad=auditBlock(x),conditional=auditConditionalPlan(x),p=auditVettedPlan(x)||conditional||{};
   data.push([x.symbol,conditional?'UNVERIFIED • '+x.signal:bad?'WATCH ONLY • '+x.signal:x.signal,x.score,x.close,x.ratio,x.rsi,x.sma20,x.sma50,x.support,x.resistance,
     p.lo??'',p.hi??'',p.t1??'',p.t2??'',p.stop??'',x.date,!auditFreshHistory(x),conditional?'CONDITIONAL — UNVERIFIED':bad?'WATCH ONLY':x.readiness,bad?0:x.tradeScore,x.entryQuality,!bad&&!!x.bestPlan,
-    [...(x.planReasons||[]),...(bad?[a.reason]:[])].join('; '),...[1,3,4,5,10,20].map(n=>fmt(x.returns[n])),x.rally,a.code,a.reason]);
+    [...(x.planReasons||[]),...(bad?[a.reason]:[])].join('; '),...[1,3,4,5,10,20].map(n=>fmt(x.returns[n])),x.rally,a.code,a.reason,p.t3??'',p.actualRR??'',x.volume,x.avgVolume]);
  }
  const csv=data.map(row=>row.map(v=>{let value=String(v);if(/^[\s]*[=+@]/.test(value))value="'"+value;return '"'+value.replaceAll('"','""')+'"'}).join(',')).join('\r\n');
  const a=document.createElement('a'),url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
