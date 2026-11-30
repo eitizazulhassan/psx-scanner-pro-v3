@@ -665,7 +665,7 @@ function auditHistory(symbol){
  });
 }
 function auditDisplayQuote(symbol){
- const eod=auditQuotePayload?.revision===bulkData?.revision?auditQuotePayload?.prices?.[symbol]:null;
+ const eod=bulkData?.revision&&auditQuotePayload?.revision===bulkData.revision?auditQuotePayload?.prices?.[symbol]:null;
  const reference=eod?.kind==='EOD_CLOSE'&&auditIsDate(eod.session_date)&&
   eod.session_date===bulkData?.as_of&&auditNumber(eod.price)>0&&eod.source==='Official PSX Historical Daily Table'?eod:null;
  const current=auditCurrentPayload?.prices?.[symbol];
