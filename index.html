@@ -21,7 +21,8 @@
 <div class="panel flex"><button onclick="showTab('market')">Whole Market</button><button onclick="showTab('single')">Single Stock</button></div><div class="panel"><div class="notice"><b>Important:</b> PRO release: Daily OHLCV scanner, not a live exchange feed. Top 10 means qualified opportunities among available historical data only, not all PSX stocks if the API fails. Intraday tab is a watchlist only; confirm live candles and volume with your broker before trading. No guaranteed upper caps or profits.</div><div class="toolbar"><select id="mode" onchange="draw()"><option value="SWING">Swing (3–10 days)</option></select><input id="search" placeholder="Search symbol (e.g. NML)" oninput="resetPage()"><button onclick="exportCSV()">Export CSV</button></div></div>
 <section class="panel"><strong>My Watchlist (PRO)</strong><p class="muted small">Saved on this browser only. Enter any PSX ticker, e.g. NML. Analyze using Single Stock.</p><div id="watchlistBar"><input id="watchInput" placeholder="Add ticker, e.g. NML" maxlength="20"><button onclick="addWatch()">Add</button><button onclick="exportWatch()">Export watchlist</button></div><div id="watchTags"></div></section>
 <section id="psxPriceWatch" class="panel">
-<h3>PSX Verified Quote Watch + Historical Candle Chart · V11.4</h3>
+<div id="psxAuditBanner" class="notice" style="margin-bottom:12px"><b>EOD integrity:</b> Awaiting verified official daily audit. Historical prices may differ from official PSX. Check broker before trading.</div>
+<h3>PSX Verified Quote Watch + Historical Candle Chart · V11.5</h3>
 <p class="muted small">Auto checks encrypted PSX / pyPSX quotes. Daily historical close and intraday quote are DIFFERENT. A freshly downloaded snapshot does not prove a fresh trade. Not guaranteed live.</p>
 <div class="pwbar"><input id="pwInput" value="SPWL" placeholder="Symbol e.g. SPWL" maxlength="20" aria-label="PSX symbol">
 <button onclick="pwSetSymbol(document.getElementById('pwInput').value)">Show Chart</button>
@@ -431,7 +432,7 @@ async function applySecureMarketData(obj,prefix){
  // Never overwrite locally newer valid history with an older hosted snapshot.
  if(bulkData && obj.as_of<bulkData.as_of){bulkSummary('Saved newer data retained');return}
  if(active){bulkMessage('New market data found; stop scan and press Refresh.',true);return}
- const needsRefresh=!bulkData||obj.as_of!==bulkData.as_of;
+ const needsRefresh=!bulkData||obj.as_of!==bulkData.as_of||Boolean(obj.revision&&obj.revision!==bulkData.revision);
  if(needsRefresh){
    bulkData=obj;cache.clear();items=[];outcomes.clear();universe=[];page=0;done=total=fail=short=0;
    try{localStorage.removeItem(SAVE_KEY)}catch(e){}
@@ -496,7 +497,7 @@ async function refreshBulkData(silent=false){
    return;
   }
   const wrapper=await getSecureEnvelope();
-  if(bulkData && wrapper.as_of<=bulkData.as_of){if(!silent)bulkSummary('Latest published data already loaded');return}
+  if(bulkData && (wrapper.as_of<bulkData.as_of || (wrapper.as_of===bulkData.as_of && (!wrapper.revision || wrapper.revision===bulkData.revision)))){if(!silent)bulkSummary('Latest published data already loaded');return}
   bulkMessage('Decrypting latest snapshot...');
   const dailyKey=await deriveSecureKey(secureKey,wrapper.salt,wrapper.iterations);
   const obj=await decryptMarketPayload(wrapper,dailyKey);
@@ -726,6 +727,34 @@ window.addEventListener('DOMContentLoaded',()=>{
  setTimeout(()=>pwDrawCandleChart(),2500);
  window.addEventListener('resize',()=>pwDrawCandleChart());
 });
+
+
+/* V11.5: show exact official full-universe audit status and refresh same-day corrected history */
+function psxFinalAuditBanner(){
+ const node=document.getElementById('psxAuditBanner');
+ if(!node)return;
+ const audit=bulkData?.eod_audit;
+ if(audit && audit.date && Number.isInteger(Number(audit.verified_symbols))){
+  node.textContent='Official PSX EOD audited for '+audit.date+': '+audit.verified_symbols+' tickers verified or corrected against official OHLCV; '+audit.unverified_symbols+' NOT verified (do not trade using stale signals). Last verified correction total: '+(audit.first_run_corrections||0)+'. Swing targets recalculated after data reload.';
+  node.style.borderLeftColor='#34d399';
+ }else{
+  node.textContent='Official PSX end-of-day audit NOT verified for current scanner candles. Do not treat historical Close or swing signals as exchange-verified.';
+  node.style.borderLeftColor='#fb7185';
+ }
+}
+const psxOriginalApplySecureMarketData=applySecureMarketData;
+applySecureMarketData=async function(data,prefix){
+ const result=await psxOriginalApplySecureMarketData(data,prefix);
+ psxFinalAuditBanner();
+ return result;
+};
+const psxOriginalApplyOfficialBars=pwApplyOfficialBars;
+pwApplyOfficialBars=function(payload){
+ const changed=psxOriginalApplyOfficialBars(payload);
+ psxFinalAuditBanner();
+ return changed;
+};
+window.addEventListener('DOMContentLoaded',()=>setTimeout(psxFinalAuditBanner,1800));
 
 </script>
 </body></html>
