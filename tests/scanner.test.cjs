@@ -97,3 +97,18 @@ test('delayed prices require a recent same-session timestamp and explicit pyPSX 
  }
  assert.equal(run("validCurrentQuote({...quote,source:'unknown'},now)"), false);
 });
+
+test('pullback filter includes conditional retests and blocks a mismatched close', () => {
+ const run = scanner();
+ run(`const day=auditExpectedDate();
+ const result={symbol:'TEST',date:day,close:20,bestPlan:{type:'BREAKOUT RETEST'}};
+ bulkData={as_of:day,revision:'primary',source:'pyPSX Paper API',stocks:{TEST:{status:'available'}}};
+ bulkAuthenticated=true;`);
+ assert.equal(run('auditPullbackPlan(result).type'), 'BREAKOUT RETEST');
+ assert.equal(run('auditVettedPlan(result)'), null);
+ assert.equal(run("auditPullbackPlan({...result,bestPlan:{type:'BREAKOUT CONFIRMATION'}})"), null);
+ run(`auditQuotePayload={revision:'primary',session_date:day,prices:{TEST:{
+   kind:'EOD_CLOSE',source:'Official PSX Historical Daily Table',session_date:day,price:21
+ }}};`);
+ assert.equal(run('auditPullbackPlan(result)'), null);
+});
