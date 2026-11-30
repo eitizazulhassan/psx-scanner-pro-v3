@@ -7,7 +7,7 @@
 #watchlistBar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:10px 0}#watchlistBar input{flex:1;min-width:140px}.watch-tag{display:inline-flex;align-items:center;gap:7px;background:#243b56;border-radius:9px;padding:8px;margin:4px}.watch-tag button{padding:4px 8px;background:#9f1239}
 </style><style>
 .dashboard{background:#0a192b;border:1px solid #35526c;border-radius:15px;padding:12px;margin-top:14px;color:#eaf3fa}.dash-top{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.dash-price{font-size:30px;font-weight:800;color:#facc15}.dash-status{padding:9px 14px;border-radius:9px;font-weight:800;background:#eab308;color:#101827}.dash-status.good{background:#16a34a;color:white}.dash-status.bad{background:#ef4444;color:white}.dash-chart{width:100%;height:330px;display:block;background:#0c2036;border:1px solid #2d4660;border-radius:10px;margin:12px 0}.dash-strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}.dash-strip>div{background:#152e47;padding:9px;border-radius:8px;text-align:center}.dash-strip small{display:block;color:#a6c0d4}.dash-strip b{display:block;margin-top:5px;font-size:15px}.dash-levels{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin:10px 0}.dash-levels>div{background:#142b43;padding:9px 4px;text-align:center;border-radius:8px}.dash-levels small{display:block;color:#b1c5d8;font-size:10px}.dash-levels b{font-size:13px}.dash-zones{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:10px 0}.dash-zones>div{background:#142b43;border-radius:9px;padding:10px}.dash-zones h4{margin:0 0 8px}.dash-note{padding:12px;background:#162e46;border-radius:9px;line-height:1.6;margin:10px 0}.dash-note strong{color:#facc15}.dash-legend{font-size:11px;color:#a8c0d5}.dash-chartwrap{position:relative}.dash-caption{color:#a7c3d8;font-size:12px;margin-top:3px}@media(max-width:550px){.dash-chart{height:270px}.dash-strip{grid-template-columns:repeat(2,1fr)}.dash-levels{grid-template-columns:repeat(3,1fr)}.dashboard{padding:9px}.dash-price{font-size:26px}}
-</style><meta name="theme-color" content="#101d31"><meta name="psx-build" content="2026.11.30-0c62773-r1"></head><body><header><h1>PSX Swing Scanner • PRO Auto Data</h1><div class="muted small">Historical daily-candle scanner • Conditional breakout and pullback levels • Not live • No guaranteed signals</div><div id="buildId" class="muted small">Build 2026.11.30-0c62773-r1</div></header><main>
+</style><meta name="theme-color" content="#101d31"><meta name="psx-build" content="2026.11.30-0c62773-r2"></head><body><header><h1>PSX Swing Scanner • PRO Auto Data</h1><div class="muted small">Historical daily-candle scanner • Conditional breakout and pullback levels • Not live • No guaranteed signals</div><div id="buildId" class="muted small">Build 2026.11.30-0c62773-r2</div></header><main>
 <div class="panel flex"><button onclick="showTab('market')">Whole Market</button><button onclick="showTab('single')">Single Stock</button></div><div class="panel"><div class="notice"><b>Important:</b> PRO release: Daily OHLCV scanner, not a live exchange feed. Top 10 means qualified opportunities among available historical data only, not all PSX stocks if the API fails. Intraday tab is a watchlist only; confirm live candles and volume with your broker before trading. No guaranteed upper caps or profits.</div><div class="toolbar"><select id="mode" onchange="draw()"><option value="SWING">Swing (3–10 days)</option></select><input id="search" placeholder="Search symbol (e.g. NML)" oninput="resetPage()"><button onclick="exportCSV()">Export CSV</button></div></div>
 <section class="panel"><strong>My Watchlist (PRO)</strong><p class="muted small">Saved on this browser only. Enter any PSX ticker, e.g. NML. Analyze using Single Stock.</p><div id="watchlistBar"><input id="watchInput" placeholder="Add ticker, e.g. NML" maxlength="20"><button onclick="addWatch()">Add</button><button onclick="exportWatch()">Export watchlist</button></div><div id="watchTags"></div></section>
 <section id="market" class="panel"><div class="notice" style="margin-bottom:14px;border-left-color:#34d399" id="bulkSourcePanel">
@@ -521,7 +521,7 @@ async function unlockMarketData(){
 async function forgetMarketKey(){
  try{await deleteSecureKey()}catch(e){}
  try{const db=await bulkOpenDB();await new Promise((resolve,reject)=>{const t=db.transaction(bulkStoreName,'readwrite');t.objectStore(bulkStoreName).delete('latest');t.oncomplete=resolve;t.onerror=()=>reject(t.error)});db.close()}catch(e){}
- secureKey=null;bulkData=null;bulkAuthenticated=false;marketEnvelopeId=null;auditQuotePayload=null;auditCurrentPayload=null;auditEnvelopes.clear();cache.clear();items=[];outcomes.clear();universe=[];page=0;done=total=fail=short=0;
+ secureKey=null;bulkData=null;bulkAuthenticated=false;marketEnvelopeId=null;auditQuotePayload=null;auditCurrentPayload=null;auditLegacyPayload=null;auditEnvelopes.clear();cache.clear();items=[];outcomes.clear();universe=[];page=0;done=total=fail=short=0;
  try{localStorage.removeItem(SAVE_KEY)}catch(e){}
  el('scanBtn').disabled=true;
  document.getElementById('secureUnlockPanel').style.display='block';
@@ -575,7 +575,7 @@ const oldDetailFinal=detail;detail=function(x){const root=oldDetailFinal(x), a=x
 </script><script>
 /* Verify dated exchange references separately from intraday paper observations. */
 'use strict';
-let auditQuotePayload=null,auditCurrentPayload=null;
+let auditQuotePayload=null,auditCurrentPayload=null,auditLegacyPayload=null;
 let auditPollInFlight=false,auditLastPoll=0,auditSummaryAt=0;
 const auditEnvelopes=new Map();
 const auditElt=id=>document.getElementById(id);
@@ -678,7 +678,13 @@ function auditDisplayQuote(symbol){
   eod.session_date===bulkData?.as_of&&auditNumber(eod.price)>0&&eod.source==='Official PSX Historical Daily Table'?eod:null;
  const current=auditCurrentPayload?.prices?.[symbol];
  if(validCurrentQuote(current)&&(!reference||karachiDay(current.timestamp_ms)>reference.session_date))return current;
- return reference;
+ if(reference)return reference;
+ const legacy=auditLegacyPayload?.prices?.[symbol];
+ if(legacy?.kind==='EOD_CLOSE'&&legacy.source==='Official PSX Historical Daily Table'&&
+    auditIsDate(legacy.session_date)&&legacy.session_date<=auditToday()&&auditNumber(legacy.price)>0)
+  return {...legacy,kind:'LEGACY_EOD_CLOSE'};
+ const paper={...legacy,kind:'PAPER_QUOTE'};
+ return validCurrentQuote(paper)?paper:null;
 }
 function validCurrentQuote(q,now=Date.now()){
  const stamp=auditNumber(q?.timestamp_ms);
@@ -711,6 +717,7 @@ function auditPanel(){
 function auditPriceLabel(q){
  if(!q||!(auditNumber(q.price)>0))return 'Quote unavailable';
  if(q.kind==='EOD_CLOSE'&&auditIsDate(q.session_date))return 'Independent EOD reference ('+q.session_date+'): Rs '+Number(q.price).toFixed(2)+' — NOT live';
+ if(q.kind==='LEGACY_EOD_CLOSE')return 'Unverified publisher EOD snapshot ('+q.session_date+'): Rs '+Number(q.price).toFixed(2);
  const ts=auditNumber(q.timestamp_ms);
  if(validCurrentQuote(q)){const dt=new Date(ts);return 'Delayed pyPSX quote (unverified): Rs '+Number(q.price).toFixed(2)+' at '+dt.toLocaleString('en-PK',{timeZone:'Asia/Karachi'})+' (time source-dependent; NOT an EOD verification)';}
  return 'Quote unavailable';
@@ -810,10 +817,18 @@ async function auditPoll(force=false,syncHistory=true){
   if(key!==secureKey)return;
   auditQuotePayload=eod.status==='fulfilled'?eod.value:null;
   auditCurrentPayload=current.status==='fulfilled'?current.value:null;
+  auditLegacyPayload=null;
+  if(!auditQuotePayload||!auditCurrentPayload){
+   for(const file of ['./quotes-v114.enc.json','./quotes.enc.json']){
+    const legacy=await loadQuoteSnapshot(file,key).catch(()=>null);
+    if(key!==secureKey)return;
+    if(legacy){auditLegacyPayload=legacy;break;}
+   }
+  }
   const matched=auditQuotePayload?.revision&&auditQuotePayload.revision===bulkData?.revision;
   auditElt('auditFeedStatus').textContent=matched
    ? 'Official PSX EOD reference through '+auditQuotePayload.session_date+'. Delayed pyPSX quotes appear separately when available.'
-   : 'Waiting for the paired official EOD reference'+(eod.status==='rejected'?' ('+eod.reason.message+')':'')+'. Fresh pyPSX setups may show unverified conditional levels.';
+   : 'Waiting for the paired official EOD reference. Fresh pyPSX setups may show unverified conditional levels.'+(auditLegacyPayload?' Publisher quotes appear separately as unverified snapshots.':'');
   redrawAudit();
  }finally{auditPollInFlight=false}
 }
@@ -827,7 +842,7 @@ function auditPaintRows(){
   const symbol=tr.children[0]?.textContent?.trim();const x=items.find(a=>a.symbol===symbol);if(!x)return;
   const a=auditStatus(x),cell=document.createElement('td');cell.textContent=a.code==='MATCH'?'VERIFIED CLOSE':a.code;cell.title=a.reason;cell.dataset.label='EOD Check';cell.className=a.code==='MATCH'?'positive':'warn';tr.append(cell);
   const quote=auditDisplayQuote(symbol),qCell=document.createElement('td');
-  qCell.textContent=quote&&auditNumber(quote.price)>0?('Rs '+Number(quote.price).toFixed(2)+(quote.kind==='EOD_CLOSE'?' · EOD '+quote.session_date:' · delayed · unverified')):'—';
+  qCell.textContent=quote?('Rs '+Number(quote.price).toFixed(2)+(quote.kind==='EOD_CLOSE'?' · EOD '+quote.session_date:quote.kind==='LEGACY_EOD_CLOSE'?' · EOD '+quote.session_date+' · unverified':' · delayed · unverified')):'—';
   qCell.title=auditPriceLabel(quote);qCell.dataset.label='Separate Quote';tr.append(qCell);
   if(a.code!=='MATCH'&&!auditConditionalPlan(x)&&!auditResearchPlan(x)){
    tr.title='Trade levels blocked: '+a.reason;
