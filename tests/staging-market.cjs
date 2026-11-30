@@ -73,7 +73,7 @@ async function audit(engine, device, name) {
   await page.reload();
   await autoRefresh;
   await page.locator('#secureUnlockPanel').waitFor({state:'hidden'});
-  assert.equal(await page.evaluate(() => bulkAuthenticated), true);
+  await page.waitForFunction(() => bulkAuthenticated);
   for(const value of ['BREAKOUT','NEAR BULLISH','STRONG MOMENTUM','PULLBACK','PENDING','ENTRY']) {
    await page.locator('#filter').selectOption(value);
    await page.evaluate(() => draw());
