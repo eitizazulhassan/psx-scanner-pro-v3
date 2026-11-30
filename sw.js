@@ -1,10 +1,17 @@
-const CACHE = 'psx-v101-shell-3';
+const BUILD = '2026.11.30-0c62773-r1';
+const CACHE = 'psx-v101-shell-' + BUILD;
 const SHELL = ['./index.html', './manifest.webmanifest', './manifest-v3.webmanifest', './icon-192.png', './icon-512.png'];
 
+async function remember(path, response) {
+ if (path === './index.html' && !(await response.clone().text()).includes('<meta name="psx-build" content="' + BUILD + '">')) return;
+ await (await caches.open(CACHE)).put(path, response);
+}
+
 self.addEventListener('install', event => {
- event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(
-  SHELL.map(url => new Request(url, {cache: 'reload'}))
- )).then(() => self.skipWaiting()));
+ event.waitUntil(Promise.all(SHELL.map(async path => {
+  const response = await fetch(path, {cache: 'reload'});
+  if (response.ok) await remember(path, response);
+ })).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', event => {
@@ -24,20 +31,19 @@ self.addEventListener('fetch', event => {
   : SHELL.find(asset => new URL(asset, self.registration.scope).href === url.href);
  if (!path) return;
  event.respondWith((async () => {
-  const cache = await caches.open(CACHE);
   try {
    const response = await fetch(event.request, {cache: 'no-cache'});
    if (response.ok) {
     const root = new URL('./', self.registration.scope).href;
     const app = new URL('./index.html', self.registration.scope).href;
     if (event.request.mode !== 'navigate' || url.href === root || url.href === app) {
-     await cache.put(path, response.clone()).catch(() => {});
+     await remember(path, response.clone()).catch(() => {});
     }
    }
    return response;
   } catch (error) {
-   const offline = await cache.match(path);
-   if (offline) return offline;
+   const offline = await caches.match(path, {cacheName: CACHE});
+   if (offline && (path !== './index.html' || (await offline.clone().text()).includes('<meta name="psx-build" content="' + BUILD + '">'))) return offline;
    throw error;
   }
  })());
