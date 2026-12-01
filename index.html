@@ -835,7 +835,7 @@ async function auditPoll(force=false,syncHistory=true){
 function auditPaintRows(){
  const header=document.querySelector('#market table thead tr'),rows=document.querySelectorAll('#market tbody#rows tr.pick');
  if(header&&!header.querySelector('[data-audit-header]')){const th=document.createElement('th');th.textContent='EOD Check';th.dataset.auditHeader='1';header.append(th);
- const quote=document.createElement('th');quote.textContent='Separate Quote';quote.dataset.quoteHeader='1';header.append(quote)}
+ const quote=document.createElement('th');quote.textContent='Current price (delayed)';quote.dataset.quoteHeader='1';header.insertBefore(quote,header.children[2]||null)}
  const labels=header?[...header.children].map(t=>t.textContent.toLowerCase()):[];
  const entry=labels.findIndex(x=>x==='entry'),target=labels.findIndex(x=>x==='target 1'),risk=labels.findIndex(x=>x==='risk');
  rows.forEach(tr=>{
@@ -843,7 +843,7 @@ function auditPaintRows(){
   const a=auditStatus(x),cell=document.createElement('td');cell.textContent=a.code==='MATCH'?'VERIFIED CLOSE':a.code;cell.title=a.reason;cell.dataset.label='EOD Check';cell.className=a.code==='MATCH'?'positive':'warn';tr.append(cell);
   const quote=auditDisplayQuote(symbol),qCell=document.createElement('td');
   qCell.textContent=quote?('Rs '+Number(quote.price).toFixed(2)+(quote.kind==='EOD_CLOSE'?' · EOD '+quote.session_date:quote.kind==='LEGACY_EOD_CLOSE'?' · EOD '+quote.session_date+' · unverified':' · delayed · unverified')):'—';
-  qCell.title=auditPriceLabel(quote);qCell.dataset.label='Separate Quote';tr.append(qCell);
+  qCell.title=auditPriceLabel(quote);qCell.dataset.label='Current price (delayed)'; const live=auditCurrentPayload?.prices?.[symbol]; qCell.textContent=validCurrentQuote(live)?'Rs '+Number(live.price).toFixed(2)+' · '+new Date(live.timestamp_ms).toLocaleTimeString('en-PK',{timeZone:'Asia/Karachi',hour:'2-digit',minute:'2-digit'}):'Unavailable / expired'; qCell.title=auditPriceLabel(live); tr.insertBefore(qCell,tr.children[2]||null);
   if(a.code!=='MATCH'&&!auditConditionalPlan(x)&&!auditResearchPlan(x)){
    tr.title='Trade levels blocked: '+a.reason;
    if(entry>=0&&tr.children[entry]){tr.children[entry].textContent='WATCH ONLY';tr.children[entry].className='warn';}
