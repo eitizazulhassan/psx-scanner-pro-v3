@@ -1,1 +1,4 @@
 # psx-scanner-pro-v3
+The existing GitHub Pages app reads the encrypted daily history and the GitHub Actions quote snapshot. The existing `psx-live-engine` Worker is configured to collect quotes every five minutes during the normal PSX regular-market sessions. It stores one encrypted snapshot, preserves the prior snapshot on source failures, and exposes coverage and timestamps at its root.
+
+For the Worker feed, configure `PYPSX_API_KEY`, `PYPSX_SECRET_KEY`, and the scanner's existing `MARKET_PASSWORD` as production Worker secrets. Use its production HTTPS `/quotes` URL in a `psx-quotes-endpoint` meta tag in `index.html`. The browser decrypts the newest observations with its existing unlock key. GitHub Pages quotes provide a fallback. An intraday paper quote cannot verify a daily close or qualify an entry.

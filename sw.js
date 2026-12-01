@@ -1,4 +1,4 @@
-const BUILD = '2026.11.30-0c62773-r2';
+const BUILD = '2026.12.01-quote-integrity';
 const CACHE = 'psx-v101-shell-' + BUILD;
 const SHELL = ['./index.html', './manifest.webmanifest', './manifest-v3.webmanifest', './icon-192.png', './icon-512.png'];
 

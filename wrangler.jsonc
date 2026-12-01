@@ -2,5 +2,15 @@
   "name": "psx-live-engine",
   "main": "live-engine/worker.js",
   "compatibility_date": "2026-11-01",
-  "workers_dev": true
+  "workers_dev": true,
+  "durable_objects": {
+    "bindings": [{ "name": "QUOTE_SNAPSHOT", "class_name": "QuoteSnapshot" }]
+  },
+  "migrations": [{ "tag": "quote-snapshot", "new_sqlite_classes": ["QuoteSnapshot"] }],
+  "triggers": {
+    "crons": [
+      "32-57/5 4 * * 1-4", "2-57/5 5-10 * * 1-4",
+      "17-57/5 4 * * 5", "2-57/5 5-10 * * 5", "2-27/5 11 * * 5"
+    ]
+  }
 }
