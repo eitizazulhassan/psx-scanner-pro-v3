@@ -689,7 +689,7 @@ function auditDisplayQuote(symbol){
 function validCurrentQuote(q,now=Date.now()){
  const stamp=auditNumber(q?.timestamp_ms);
  return q?.kind==='PAPER_QUOTE'&&q.source==='pyPSX Paper API'&&auditNumber(q.price)>0&&
-  Number.isSafeInteger(stamp)&&stamp>0&&stamp<=now&&now-stamp<=900_000&&karachiDay(stamp)===karachiDay(now);
+  Number.isSafeInteger(stamp)&&stamp>0&&stamp<=now&&now-stamp<=1_800_000&&karachiDay(stamp)===karachiDay(now);
 }
 function auditPanel(){
  let outer=auditElt('auditPanel');if(outer)return outer;
@@ -773,6 +773,7 @@ function auditSummary(force=false){
 }
 async function loadQuoteSnapshot(file,key){
  const url=new URL(file,location.href);
+ url.searchParams.set('refresh',String(Math.floor(Date.now()/60000)));
  const response=await fetch(url,{cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(20000)});
  if(!response.ok)throw Error('HTTP '+response.status);
  const envelope=await response.json();
@@ -808,7 +809,7 @@ async function auditPoll(force=false,syncHistory=true){
  auditLastPoll=Date.now();auditPollInFlight=true;
  const key=secureKey;
  try{
-  if(syncHistory)await refreshBulkData(true);
+  if(syncHistory)await refreshBulkData(true).catch(()=>{});
   if(key!==secureKey)return;
   const [eod,current]=await Promise.allSettled([
    loadQuoteSnapshot('./quotes-eod.enc.json',key),
@@ -826,9 +827,11 @@ async function auditPoll(force=false,syncHistory=true){
    }
   }
   const matched=auditQuotePayload?.revision&&auditQuotePayload.revision===bulkData?.revision;
-  auditElt('auditFeedStatus').textContent=matched
+  const freshQuotes=Object.values(auditCurrentPayload?.prices||{}).filter(q=>validCurrentQuote(q));
+  const quoteStatus=freshQuotes.length?'Current delayed quotes: '+freshQuotes.length+' stocks · newest '+new Date(Math.max(...freshQuotes.map(q=>q.timestamp_ms))).toLocaleTimeString('en-PK',{timeZone:'Asia/Karachi'})+' PKT. ':'No current quotes within 30 minutes. ';
+  auditElt('auditFeedStatus').textContent=quoteStatus+(matched
    ? 'Official PSX EOD reference through '+auditQuotePayload.session_date+'. Delayed pyPSX quotes appear separately when available.'
-   : 'Waiting for the paired official EOD reference. Fresh pyPSX setups may show unverified conditional levels.'+(auditLegacyPayload?' Publisher quotes appear separately as unverified snapshots.':'');
+   : 'Waiting for the paired official EOD reference. Fresh pyPSX setups may show unverified conditional levels.'+(auditLegacyPayload?' Publisher quotes appear separately as unverified snapshots.':''));
   redrawAudit();
  }finally{auditPollInFlight=false}
 }
