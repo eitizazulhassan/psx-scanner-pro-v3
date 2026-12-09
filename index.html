@@ -461,11 +461,22 @@ async function deleteSecureKey(){
  try{return await new Promise((resolve,reject)=>{const t=db.transaction(secureKeyStore,'readwrite');t.objectStore(secureKeyStore).delete('remembered');t.oncomplete=()=>resolve();t.onerror=()=>reject(t.error)})}finally{db.close()}
 }
 function unb64(x){const b=atob(x);return Uint8Array.from(b,c=>c.charCodeAt(0))}
+// Bounded network recovery; never substitute cached market data.
+async function psxProtectedFetch(url,options){
+ for(let attempt=0;attempt<3;attempt++){
+  try{
+   const response=await fetch(url,{...options,signal:AbortSignal.timeout(20000)});
+   if(![408,425,429,500,502,503,504,508].includes(response.status)||attempt===2)return response;
+   await response.body?.cancel().catch(()=>{});
+  }catch(error){if(attempt===2||navigator.onLine===false)throw error;}
+  await new Promise(resolve=>setTimeout(resolve,1500*2**attempt));
+ }
+}
 async function getSecureEnvelope(){
  if(location.protocol==='file:')throw Error('Open the GitHub Pages app for automatic encrypted updates.');
  const target=new URL('./market.enc.json',location.href);
  if(target.origin!==location.origin)throw Error('Only same-site encrypted data is allowed.');
- const r=await fetch(target,{cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(20000)});
+ const r=await psxProtectedFetch(target,{cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(20000)});
  if(!r.ok)throw Error('Encrypted market data unavailable (HTTP '+r.status+'). Upload market.enc.json beside index.html.');
  const x=await r.json();
  if(!x||x.format!=='psx-market-aes-gcm-v1'||x.iterations!==240000||x.compression!=='gzip'||typeof x.ciphertext!=='string')throw Error('Invalid secure dataset format');
@@ -789,7 +800,7 @@ function auditSummary(force=false){
 async function loadQuoteSnapshot(file,key){
  const url=new URL(file,location.href);
  url.searchParams.set('refresh',String(Math.floor(Date.now()/60000)));
- const response=await fetch(url,{cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(20000)});
+ const response=await psxProtectedFetch(url,{cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(20000)});
  if(!response.ok)throw Error('HTTP '+response.status);
  const envelope=await response.json();
  if(envelope.format!=='psx-quotes-aes-gcm-v1'||envelope.iterations!==240000||
@@ -949,6 +960,8 @@ window.addEventListener('DOMContentLoaded',()=>{
   auditPoll(false);
  },30000);
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)auditPoll(true)});
+ window.addEventListener('online',()=>{auditLastPoll=0;void auditPoll(true).catch(()=>{});});
+ window.addEventListener('offline',()=>{auditLastPoll=0;});
  window.addEventListener('resize',()=>auditShowSymbol());
  if('serviceWorker' in navigator&&location.protocol==='https:'){
   navigator.serviceWorker.register('./sw.js',{scope:'./',updateViaCache:'none'}).catch(()=>{});
